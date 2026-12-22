@@ -1,0 +1,1554 @@
+import 'package:flutter/material.dart';
+
+/// TerraFlow（大地流转）— Flutter MVP 交互原型（四大洲 + 跨国产业投资版）
+///
+/// 开放大洲：亚洲 · 欧洲 · 南美洲 · 北美洲
+/// 使用方式：
+/// 1. `flutter create terraflow`
+/// 2. 将本文件内容覆盖到 `lib/main.dart`
+/// 3. 无需额外第三方依赖即可直接 `flutter run`
+///
+/// 可选接入已生成美术资源：
+/// 在 `pubspec.yaml` 中声明 assets 后，将地图占位 Painter 替换为
+/// `Image.asset('assets/images/world_map.jpg', fit: BoxFit.cover)`
+/// 并将功能图标替换为 `Image.asset('assets/icons/<name>.png')`。
+void main() {
+  runApp(const TerraFlowApp());
+}
+
+/// 品牌配色常量（与 App 图标、世界地图底图及功能图标保持一致）
+class AppColors {
+  static const deepOcean = Color(0xFF1C3B47);
+  static const deepOceanDark = Color(0xFF132932);
+  static const cardDark = Color(0xFF224654);
+  static const sageGreen = Color(0xFF8FB38E);
+  static const amberGold = Color(0xFFE5B45B);
+  static const terracotta = Color(0xFFC98A5B);
+  static const creamText = Color(0xFFF5EFE6);
+  static const mutedText = Color(0xFFAAC0C7);
+}
+
+class TerraFlowApp extends StatelessWidget {
+  const TerraFlowApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'TerraFlow 大地流转',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: AppColors.deepOceanDark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.amberGold,
+          brightness: Brightness.dark,
+          surface: AppColors.cardDark,
+        ),
+        cardTheme: CardThemeData(
+          color: AppColors.cardDark,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+        ),
+      ),
+      home: const MainShell(),
+    );
+  }
+}
+
+/// --- 数据模型 ---
+
+enum Continent { asia, europe, northAmerica, southAmerica }
+
+extension ContinentLabel on Continent {
+  String get label => switch (this) {
+        Continent.asia => '亚洲',
+        Continent.europe => '欧洲',
+        Continent.northAmerica => '北美洲',
+        Continent.southAmerica => '南美洲',
+      };
+}
+
+class InvestableIndustry {
+  const InvestableIndustry({
+    required this.id,
+    required this.name,
+    required this.icon,
+    required this.unitCost,
+    required this.hourlyDividend,
+    required this.perk,
+  });
+
+  final String id;
+  final String name;
+  final IconData icon;
+  final int unitCost;
+  final int hourlyDividend;
+  final String perk;
+}
+
+class CountryNode {
+  const CountryNode({
+    required this.code,
+    required this.name,
+    required this.continent,
+    required this.x,
+    required this.y,
+    required this.specialty,
+    required this.bonus,
+    required this.taxRate,
+    required this.portCapacity,
+    required this.color,
+    required this.industries,
+  });
+
+  final String code;
+  final String name;
+  final Continent continent;
+  final double x;
+  final double y;
+  final String specialty;
+  final String bonus;
+  final String taxRate;
+  final String portCapacity;
+  final Color color;
+  final List<InvestableIndustry> industries;
+}
+
+class TodoItem {
+  TodoItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.rewardGold,
+    this.ready = false,
+    this.claimed = false,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accent;
+  final int rewardGold;
+  final bool ready;
+  bool claimed;
+}
+
+class StockIndex {
+  const StockIndex({
+    required this.symbol,
+    required this.name,
+    required this.price,
+    required this.changePct,
+    required this.history,
+  });
+
+  final String symbol;
+  final String name;
+  final double price;
+  final double changePct;
+  final List<double> history;
+}
+
+class ChatMessage {
+  ChatMessage({
+    required this.id,
+    required this.sender,
+    required this.guildTag,
+    required this.lang,
+    required this.originalText,
+    required this.translatedText,
+    required this.timeLabel,
+    this.showTranslation = false,
+    this.blocked = false,
+  });
+
+  final String id;
+  final String sender;
+  final String guildTag;
+  final String lang;
+  final String originalText;
+  final String translatedText;
+  final String timeLabel;
+  bool showTranslation;
+  bool blocked;
+}
+
+/// --- 四大洲开放国家数据（亚洲 / 欧洲 / 南美洲 / 北美洲） ---
+
+const kCountries = <CountryNode>[
+  // 亚洲
+  CountryNode(
+    code: 'MY',
+    name: '马来西亚',
+    continent: Continent.asia,
+    x: 0.78,
+    y: 0.62,
+    specialty: '棕榈油 · 橡胶 · 电子封测',
+    bonus: '种植 +20% / 海运成本 -10%',
+    taxRate: '6%',
+    portCapacity: '高',
+    color: AppColors.sageGreen,
+    industries: [
+      InvestableIndustry(
+        id: 'my_rubber',
+        name: '橡胶种植园',
+        icon: Icons.grass_rounded,
+        unitCost: 2500,
+        hourlyDividend: 110,
+        perk: '本地原料采购 -5%',
+      ),
+      InvestableIndustry(
+        id: 'my_port',
+        name: '巴生港货运泊位',
+        icon: Icons.directions_boat_rounded,
+        unitCost: 4200,
+        hourlyDividend: 185,
+        perk: '亚欧航线提速 8%',
+      ),
+    ],
+  ),
+  CountryNode(
+    code: 'CN',
+    name: '中国',
+    continent: Continent.asia,
+    x: 0.77,
+    y: 0.40,
+    specialty: '制造成品 · 稀土 · 纺织',
+    bonus: '工厂速度 +25%',
+    taxRate: '8%',
+    portCapacity: '极高',
+    color: AppColors.terracotta,
+    industries: [
+      InvestableIndustry(
+        id: 'cn_factory',
+        name: '轻工业加工厂',
+        icon: Icons.factory_rounded,
+        unitCost: 3800,
+        hourlyDividend: 170,
+        perk: '成品代工费 -8%',
+      ),
+      InvestableIndustry(
+        id: 'cn_rare',
+        name: '稀土精炼厂',
+        icon: Icons.terrain_rounded,
+        unitCost: 5200,
+        hourlyDividend: 240,
+        perk: '电子元件成本 -6%',
+      ),
+    ],
+  ),
+  CountryNode(
+    code: 'JP',
+    name: '日本',
+    continent: Continent.asia,
+    x: 0.87,
+    y: 0.38,
+    specialty: '精密制造 · 船舶',
+    bonus: '设备品质 +20%',
+    taxRate: '10%',
+    portCapacity: '高',
+    color: AppColors.terracotta,
+    industries: [
+      InvestableIndustry(
+        id: 'jp_shipyard',
+        name: '远洋造船厂',
+        icon: Icons.directions_boat_rounded,
+        unitCost: 6000,
+        hourlyDividend: 265,
+        perk: '新船建造折扣 -5%',
+      ),
+    ],
+  ),
+  // 欧洲
+  CountryNode(
+    code: 'DE',
+    name: '德国',
+    continent: Continent.europe,
+    x: 0.51,
+    y: 0.30,
+    specialty: '精密机械 · 汽车',
+    bonus: '工业品质 +20%',
+    taxRate: '11%',
+    portCapacity: '高',
+    color: AppColors.terracotta,
+    industries: [
+      InvestableIndustry(
+        id: 'de_auto',
+        name: '机械装配厂',
+        icon: Icons.precision_manufacturing_rounded,
+        unitCost: 5500,
+        hourlyDividend: 245,
+        perk: '欧洲市场售价 +4%',
+      ),
+    ],
+  ),
+  CountryNode(
+    code: 'NL',
+    name: '荷兰',
+    continent: Continent.europe,
+    x: 0.46,
+    y: 0.28,
+    specialty: '转口港 · 花卉农业',
+    bonus: '欧洲清关速度 +25%',
+    taxRate: '9%',
+    portCapacity: '极高',
+    color: Color(0xFF69B7C7),
+    industries: [
+      InvestableIndustry(
+        id: 'nl_port',
+        name: '鹿特丹冷链港',
+        icon: Icons.directions_boat_rounded,
+        unitCost: 4800,
+        hourlyDividend: 215,
+        perk: '欧洲进口关税 -4%',
+      ),
+    ],
+  ),
+  // 北美洲
+  CountryNode(
+    code: 'US',
+    name: '美国',
+    continent: Continent.northAmerica,
+    x: 0.19,
+    y: 0.37,
+    specialty: '粮食 · 芯片 · 资本市场',
+    bonus: '股市流动性 +25%',
+    taxRate: '10%',
+    portCapacity: '极高',
+    color: AppColors.amberGold,
+    industries: [
+      InvestableIndustry(
+        id: 'us_grain',
+        name: '中西部农场群',
+        icon: Icons.grass_rounded,
+        unitCost: 3400,
+        hourlyDividend: 150,
+        perk: '小麦/玉米稳定供应',
+      ),
+      InvestableIndustry(
+        id: 'us_chip',
+        name: '半导体晶圆厂',
+        icon: Icons.memory_rounded,
+        unitCost: 7000,
+        hourlyDividend: 320,
+        perk: '科技股分红加成 +5%',
+      ),
+    ],
+  ),
+  CountryNode(
+    code: 'CA',
+    name: '加拿大',
+    continent: Continent.northAmerica,
+    x: 0.18,
+    y: 0.23,
+    specialty: '木材 · 铁矿 · 能源',
+    bonus: '矿业/能源成本 -12%',
+    taxRate: '9%',
+    portCapacity: '中',
+    color: AppColors.amberGold,
+    industries: [
+      InvestableIndustry(
+        id: 'ca_mine',
+        name: '北方铁矿区',
+        icon: Icons.terrain_rounded,
+        unitCost: 3900,
+        hourlyDividend: 175,
+        perk: '矿石开采稳定分红',
+      ),
+    ],
+  ),
+  // 南美洲
+  CountryNode(
+    code: 'BR',
+    name: '巴西',
+    continent: Continent.southAmerica,
+    x: 0.32,
+    y: 0.69,
+    specialty: '咖啡 · 大豆 · 铁矿',
+    bonus: '农场产量 +25%',
+    taxRate: '9%',
+    portCapacity: '中',
+    color: AppColors.sageGreen,
+    industries: [
+      InvestableIndustry(
+        id: 'br_coffee',
+        name: '咖啡豆庄园',
+        icon: Icons.grass_rounded,
+        unitCost: 2600,
+        hourlyDividend: 118,
+        perk: '南美农产品产量 +8%',
+      ),
+      InvestableIndustry(
+        id: 'br_iron',
+        name: '露天铁矿场',
+        icon: Icons.terrain_rounded,
+        unitCost: 4300,
+        hourlyDividend: 195,
+        perk: '全球铁矿供给配额',
+      ),
+    ],
+  ),
+  CountryNode(
+    code: 'CL',
+    name: '智利',
+    continent: Continent.southAmerica,
+    x: 0.25,
+    y: 0.79,
+    specialty: '铜矿 · 锂矿',
+    bonus: '稀有金属产量 +30%',
+    taxRate: '7%',
+    portCapacity: '中',
+    color: AppColors.terracotta,
+    industries: [
+      InvestableIndustry(
+        id: 'cl_copper',
+        name: '安第斯铜矿',
+        icon: Icons.terrain_rounded,
+        unitCost: 4600,
+        hourlyDividend: 210,
+        perk: '电池与电缆原料 -6%',
+      ),
+    ],
+  ),
+];
+
+const kStocks = <StockIndex>[
+  StockIndex(
+    symbol: 'AGRI',
+    name: '全球粮农指数',
+    price: 128.40,
+    changePct: 3.8,
+    history: [116, 118, 121, 119, 124, 126, 128.4],
+  ),
+  StockIndex(
+    symbol: 'MINE',
+    name: '大宗矿产指数',
+    price: 246.15,
+    changePct: -1.6,
+    history: [255, 253, 251, 249, 252, 248, 246.15],
+  ),
+  StockIndex(
+    symbol: 'SHIP',
+    name: '远洋航运指数',
+    price: 184.70,
+    changePct: 6.2,
+    history: [162, 165, 169, 171, 176, 179, 184.7],
+  ),
+];
+
+/// --- 主壳与底部导航 ---
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _currentIndex = 0;
+  int _gold = 32375;
+  CountryNode _selectedCountry = kCountries.first;
+
+  /// 玩家在各国持有的产业股份数：industryId -> 份数
+  final Map<String, int> _stakes = {'br_coffee': 1};
+
+  late final List<TodoItem> _todos = [
+    TodoItem(
+      id: 'wheat',
+      title: '小麦田已成熟（12 格）',
+      subtitle: '可立即收割入库 · 受大风影响每格 -1',
+      icon: Icons.grass_rounded,
+      accent: AppColors.sageGreen,
+      rewardGold: 1240,
+      ready: true,
+    ),
+    TodoItem(
+      id: 'research',
+      title: '4 项产业研究已完成',
+      subtitle: '点击领取效率加成奖励',
+      icon: Icons.science_rounded,
+      accent: AppColors.amberGold,
+      rewardGold: 2800,
+      ready: true,
+    ),
+    TodoItem(
+      id: 'flour',
+      title: '面粉加工厂（流水线 #1）',
+      subtitle: '预计 2 小时 45 分钟后完成',
+      icon: Icons.factory_rounded,
+      accent: AppColors.terracotta,
+      rewardGold: 0,
+      ready: false,
+    ),
+    TodoItem(
+      id: 'ship',
+      title: '货轮「狼族号」航行中',
+      subtitle: '巴生港 → 鹿特丹港 · 剩余 5 小时',
+      icon: Icons.directions_boat_rounded,
+      accent: const Color(0xFF69B7C7),
+      rewardGold: 0,
+      ready: false,
+    ),
+  ];
+
+  late final List<ChatMessage> _messages = [
+    ChatMessage(
+      id: 'm1',
+      sender: 'Kaito_JP',
+      guildTag: 'WOLVES',
+      lang: 'JA',
+      originalText: 'チリの銅鉱に投資したら配当がかなり安定してるよ！',
+      translatedText: '投资智利铜矿后分红非常稳！',
+      timeLabel: '16:08',
+    ),
+    ChatMessage(
+      id: 'm2',
+      sender: 'Elena_DE',
+      guildTag: 'WOLVES',
+      lang: 'EN',
+      originalText: 'I have 2 spare cargo vessels leaving Port Klang in 1 hour.',
+      translatedText: '我这边有 2 艘空载货轮 1 小时后从巴生港出发。',
+      timeLabel: '16:10',
+    ),
+    ChatMessage(
+      id: 'm3',
+      sender: '阿明_MY',
+      guildTag: 'WOLVES',
+      lang: 'ZH',
+      originalText: '太好了，我刚好一批橡胶和面粉要走海运！',
+      translatedText: '太好了，我刚好一批橡胶和面粉要走海运！',
+      timeLabel: '16:11',
+    ),
+  ];
+
+  int get _hourlyPassiveIncome {
+    var total = 0;
+    for (final c in kCountries) {
+      for (final ind in c.industries) {
+        final count = _stakes[ind.id] ?? 0;
+        total += count * ind.hourlyDividend;
+      }
+    }
+    return total;
+  }
+
+  void _claimTodo(TodoItem item) {
+    if (!item.ready || item.claimed) return;
+    setState(() {
+      item.claimed = true;
+      _gold += item.rewardGold;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.cardDark,
+        content: Text(
+          '已领取「${item.title}」，进账 +${item.rewardGold} 金',
+          style: const TextStyle(color: AppColors.creamText),
+        ),
+      ),
+    );
+  }
+
+  void _investInIndustry(CountryNode country, InvestableIndustry ind) {
+    if (_gold < ind.unitCost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('现金不足，无法入股该海外产业')),
+      );
+      return;
+    }
+    setState(() {
+      _gold -= ind.unitCost;
+      _stakes[ind.id] = (_stakes[ind.id] ?? 0) + 1;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.cardDark,
+        content: Text(
+          '已入股 ${country.name}·${ind.name}（+1 份），每小时分红 +${ind.hourlyDividend} 金',
+          style: const TextStyle(color: AppColors.creamText),
+        ),
+      ),
+    );
+  }
+
+  void _showDailyReport() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.deepOcean,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.newspaper_rounded, color: AppColors.amberGold),
+            SizedBox(width: 8),
+            Text('昨日商业日报 · WOLVES'),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ReportLine(
+              icon: Icons.public_rounded,
+              color: AppColors.sageGreen,
+              text: '当前开放区域：亚洲、欧洲、南美洲、北美洲，共 9 个首批枢纽国家。',
+            ),
+            SizedBox(height: 12),
+            _ReportLine(
+              icon: Icons.diamond_rounded,
+              color: Color(0xFF69B7C7),
+              text: '黑奴naga 的棉花田在传闻矿脉挖到宝藏，进账 2,203 金。',
+            ),
+            SizedBox(height: 12),
+            _ReportLine(
+              icon: Icons.emoji_events_rounded,
+              color: AppColors.amberGold,
+              text: '销售冠军单日成交 943,489 金，稳居商会榜首。',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('收下日报', style: TextStyle(color: AppColors.amberGold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _HomeDashboardPage(
+        gold: _gold,
+        passiveIncomePerHour: _hourlyPassiveIncome,
+        todos: _todos,
+        onClaim: _claimTodo,
+        onOpenDailyReport: _showDailyReport,
+      ),
+      _WorldMapPage(
+        selected: _selectedCountry,
+        stakes: _stakes,
+        onSelect: (c) => setState(() => _selectedCountry = c),
+        onInvest: _investInIndustry,
+      ),
+      const _MarketStocksPage(),
+      _GuildChatPage(
+        messages: _messages,
+        onToggleTranslate: (msg) {
+          setState(() => msg.showTranslation = !msg.showTranslation);
+        },
+        onBlockUser: (msg) {
+          setState(() => msg.blocked = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已屏蔽 ${msg.sender} 的发言')),
+          );
+        },
+        onSend: (text) {
+          setState(() {
+            _messages.add(
+              ChatMessage(
+                id: 'm${DateTime.now().millisecondsSinceEpoch}',
+                sender: '我（Lv 9）',
+                guildTag: 'WOLVES',
+                lang: 'ZH',
+                originalText: text,
+                translatedText: text,
+                timeLabel: '刚刚',
+              ),
+            );
+          });
+        },
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppColors.deepOcean,
+        title: const Row(
+          children: [
+            Icon(Icons.public_rounded, color: AppColors.amberGold),
+            SizedBox(width: 8),
+            Text(
+              'TerraFlow',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+                color: AppColors.creamText,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.amberGold.withValues(alpha: 0.5)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.monetization_on_rounded,
+                    size: 16, color: AppColors.amberGold),
+                const SizedBox(width: 6),
+                Text(
+                  _gold.toString(),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.amberGold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: pages[_currentIndex],
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: AppColors.deepOcean,
+        indicatorColor: AppColors.amberGold.withValues(alpha: 0.22),
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: AppColors.amberGold),
+            label: '总览',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map_rounded, color: AppColors.amberGold),
+            label: '世界',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.show_chart_rounded),
+            selectedIcon: Icon(Icons.show_chart_rounded, color: AppColors.amberGold),
+            label: '产业/股',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups_rounded, color: AppColors.amberGold),
+            label: '商会',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// --- 1. 首页总览 ---
+
+class _HomeDashboardPage extends StatelessWidget {
+  const _HomeDashboardPage({
+    required this.gold,
+    required this.passiveIncomePerHour,
+    required this.todos,
+    required this.onClaim,
+    required this.onOpenDailyReport,
+  });
+
+  final int gold;
+  final int passiveIncomePerHour;
+  final List<TodoItem> todos;
+  final ValueChanged<TodoItem> onClaim;
+  final VoidCallback onOpenDailyReport;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                AppColors.terracotta.withValues(alpha: 0.35),
+                AppColors.deepOcean,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.terracotta.withValues(alpha: 0.6)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.air_rounded, color: AppColors.amberGold, size: 28),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '当前活动：大风来袭',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.creamText,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      '收获时每格农产品 -1；远洋航运指数同步上涨 +6.2%',
+                      style: TextStyle(fontSize: 12, color: AppColors.mutedText),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                label: '海外分红',
+                value: '+$passiveIncomePerHour/时',
+                accent: AppColors.sageGreen,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                label: '当前现金',
+                value: '$gold 金',
+                accent: AppColors.amberGold,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: _StatCard(
+                label: '所属商会',
+                value: 'WOLVES',
+                accent: Color(0xFF69B7C7),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x33E5B45B),
+              child: Icon(Icons.newspaper_rounded, color: AppColors.amberGold),
+            ),
+            title: const Text('昨日商业日报 · WOLVES',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('四大洲 9 国开放中 · 点击查看完整战报',
+                style: TextStyle(fontSize: 12, color: AppColors.mutedText)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onOpenDailyReport,
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        const Text(
+          '待办直达',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: AppColors.creamText,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ...todos.map(
+          (item) => Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: item.accent.withValues(alpha: 0.2),
+                child: Icon(item.icon, color: item.accent),
+              ),
+              title: Text(item.title,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(item.subtitle,
+                  style: const TextStyle(fontSize: 12, color: AppColors.mutedText)),
+              trailing: item.ready
+                  ? FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            item.claimed ? Colors.white12 : AppColors.amberGold,
+                        foregroundColor: AppColors.deepOceanDark,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: item.claimed ? null : () => onClaim(item),
+                      child: Text(item.claimed ? '已领取' : '领取'),
+                    )
+                  : const Icon(Icons.schedule_rounded, color: AppColors.mutedText),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// --- 2. 世界地图（四大洲 + 外国产业投资） ---
+
+class _WorldMapPage extends StatefulWidget {
+  const _WorldMapPage({
+    required this.selected,
+    required this.stakes,
+    required this.onSelect,
+    required this.onInvest,
+  });
+
+  final CountryNode selected;
+  final Map<String, int> stakes;
+  final ValueChanged<CountryNode> onSelect;
+  final void Function(CountryNode, InvestableIndustry) onInvest;
+
+  @override
+  State<_WorldMapPage> createState() => _WorldMapPageState();
+}
+
+class _WorldMapPageState extends State<_WorldMapPage> {
+  Continent? _filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleCountries = _filter == null
+        ? kCountries
+        : kCountries.where((c) => c.continent == _filter).toList();
+
+    return Column(
+      children: [
+        // 四大洲筛选条
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: const Text('全部四大洲'),
+                  selected: _filter == null,
+                  onSelected: (_) => setState(() => _filter = null),
+                ),
+              ),
+              for (final cont in Continent.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(cont.label),
+                    selected: _filter == cont,
+                    onSelected: (_) => setState(() => _filter = cont),
+                  ),
+                ),
+            ],
+          ),
+        ),
+
+        // 地图点选区
+        Expanded(
+          flex: 5,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            decoration: BoxDecoration(
+              color: AppColors.deepOcean,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(painter: _WorldGridPainter()),
+                      ),
+                      for (final c in visibleCountries)
+                        Positioned(
+                          left: c.x * constraints.maxWidth - 20,
+                          top: c.y * constraints.maxHeight - 20,
+                          child: GestureDetector(
+                            onTap: () => widget.onSelect(c),
+                            child: Column(
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: widget.selected.code == c.code ? 38 : 30,
+                                  height: widget.selected.code == c.code ? 38 : 30,
+                                  decoration: BoxDecoration(
+                                    color: c.color,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: widget.selected.code == c.code
+                                          ? Colors.white
+                                          : AppColors.deepOceanDark,
+                                      width: widget.selected.code == c.code ? 3 : 2,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: c.color.withValues(alpha: 0.5),
+                                        blurRadius: 10,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      c.code,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.deepOceanDark,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  c.name,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: widget.selected.code == c.code
+                                        ? AppColors.creamText
+                                        : AppColors.mutedText,
+                                    fontWeight: widget.selected.code == c.code
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+
+        // 底部国家详情与海外投资面板
+        Expanded(
+          flex: 4,
+          child: Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.cardDark,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                  color: widget.selected.color.withValues(alpha: 0.5)),
+            ),
+            child: ListView(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: widget.selected.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${widget.selected.name} · ${widget.selected.continent.label}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.creamText,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '税率 ${widget.selected.taxRate} · 港口 ${widget.selected.portCapacity}',
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.mutedText),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${widget.selected.specialty}  |  ${widget.selected.bonus}',
+                  style: TextStyle(fontSize: 12, color: widget.selected.color),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  '可投资当地产业（分红 + 贸易特权）',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.mutedText,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final ind in widget.selected.industries)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.deepOcean.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(ind.icon, color: AppColors.amberGold, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${ind.name}  (已持 ${widget.stakes[ind.id] ?? 0} 份)',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '+${ind.hourlyDividend} 金/时 · ${ind.perk}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.amberGold,
+                            foregroundColor: AppColors.deepOceanDark,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                          ),
+                          onPressed: () => widget.onInvest(widget.selected, ind),
+                          child: Text('入股 ${ind.unitCost}',
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// --- 3. 产业配方链与股票指数 ---
+
+class _MarketStocksPage extends StatelessWidget {
+  const _MarketStocksPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          '统一产业链配方（MVP 示例）',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('🌾 小麦 / 橡胶（农产） → 🏭 面粉 / 轮胎（工厂） → 🚢 跨国航运交付',
+                    style: TextStyle(fontSize: 13, color: AppColors.creamText)),
+                SizedBox(height: 6),
+                Text('⛏️ 铁矿石 / 铜矿（矿业） → 🏭 钢材 / 电缆（工厂） → 🚢 工业国高价出售',
+                    style: TextStyle(fontSize: 13, color: AppColors.mutedText)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          '全球行业指数（首版 NPC 盘面，防小号刷股）',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        ...kStocks.map((s) {
+          final isUp = s.changePct >= 0;
+          final color = isUp ? AppColors.sageGreen : AppColors.terracotta;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.symbol,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.amberGold)),
+                        Text(s.name,
+                            style: const TextStyle(
+                                fontSize: 12, color: AppColors.mutedText)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: SizedBox(
+                      height: 36,
+                      child: CustomPaint(
+                        painter: _SparklinePainter(s.history, color),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(s.price.toStringAsFixed(2),
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text(
+                          '${isUp ? '+' : ''}${s.changePct.toStringAsFixed(1)}%',
+                          style: TextStyle(fontSize: 12, color: color),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+}
+
+/// --- 4. 商会与按需翻译聊天（含举报/拉黑合规菜单） ---
+
+class _GuildChatPage extends StatefulWidget {
+  const _GuildChatPage({
+    required this.messages,
+    required this.onToggleTranslate,
+    required this.onBlockUser,
+    required this.onSend,
+  });
+
+  final List<ChatMessage> messages;
+  final ValueChanged<ChatMessage> onToggleTranslate;
+  final ValueChanged<ChatMessage> onBlockUser;
+  final ValueChanged<String> onSend;
+
+  @override
+  State<_GuildChatPage> createState() => _GuildChatPageState();
+}
+
+class _GuildChatPageState extends State<_GuildChatPage> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleMessages = widget.messages.where((m) => !m.blocked).toList();
+    return Column(
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: visibleMessages.length,
+            itemBuilder: (context, index) {
+              final msg = visibleMessages[index];
+              final isForeign = msg.lang != 'ZH';
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            msg.sender,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.amberGold,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '[${msg.guildTag}] · ${msg.timeLabel}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.mutedText,
+                            ),
+                          ),
+                          const Spacer(),
+                          PopupMenuButton<String>(
+                            iconSize: 18,
+                            onSelected: (value) {
+                              if (value == 'block') widget.onBlockUser(msg);
+                              if (value == 'report') {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('已提交举报，等待审核')),
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'report', child: Text('举报消息')),
+                              PopupMenuItem(value: 'block', child: Text('屏蔽该玩家')),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        msg.showTranslation ? msg.translatedText : msg.originalText,
+                        style: const TextStyle(color: AppColors.creamText),
+                      ),
+                      if (isForeign) ...[
+                        const SizedBox(height: 6),
+                        InkWell(
+                          onTap: () => widget.onToggleTranslate(msg),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.translate_rounded,
+                                  size: 14, color: AppColors.sageGreen),
+                              const SizedBox(width: 4),
+                              Text(
+                                msg.showTranslation ? '查看原文 (${msg.lang})' : '翻译为中文',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.sageGreen,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            color: AppColors.deepOcean,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    decoration: InputDecoration(
+                      hintText: '在商会频道发言…',
+                      filled: true,
+                      fillColor: AppColors.cardDark,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.amberGold,
+                    foregroundColor: AppColors.deepOceanDark,
+                  ),
+                  onPressed: () {
+                    final text = _controller.text.trim();
+                    if (text.isEmpty) return;
+                    widget.onSend(text);
+                    _controller.clear();
+                  },
+                  icon: const Icon(Icons.send_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// --- 辅助组件与绘制 ---
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.label,
+    required this.value,
+    required this.accent,
+  });
+
+  final String label;
+  final String value;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.cardDark,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: const TextStyle(fontSize: 11, color: AppColors.mutedText)),
+          const SizedBox(height: 4),
+          Text(value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: accent,
+              )),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportLine extends StatelessWidget {
+  const _ReportLine({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: color, size: 18),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+      ],
+    );
+  }
+}
+
+class _WorldGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    for (var i = 1; i < 8; i++) {
+      final x = size.width * i / 8;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (var j = 1; j < 6; j++) {
+      final y = size.height * j / 6;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    // 黄金航线连接四大洲节点
+    final routePaint = Paint()
+      ..color = AppColors.amberGold.withValues(alpha: 0.45)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+
+    final pairs = [
+      [0, 1], // MY - CN
+      [1, 2], // CN - JP
+      [0, 4], // MY - NL
+      [3, 4], // DE - NL
+      [4, 5], // NL - US
+      [5, 6], // US - CA
+      [5, 7], // US - BR
+      [7, 8], // BR - CL
+    ];
+    for (final p in pairs) {
+      final a = kCountries[p[0]];
+      final b = kCountries[p[1]];
+      final p1 = Offset(a.x * size.width, a.y * size.height);
+      final p2 = Offset(b.x * size.width, b.y * size.height);
+      final ctrl = Offset((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2 - 22);
+      final path = Path()
+        ..moveTo(p1.dx, p1.dy)
+        ..quadraticBezierTo(ctrl.dx, ctrl.dy, p2.dx, p2.dy);
+      canvas.drawPath(path, routePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SparklinePainter extends CustomPainter {
+  _SparklinePainter(this.values, this.color);
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final minV = values.reduce((a, b) => a < b ? a : b);
+    final maxV = values.reduce((a, b) => a > b ? a : b);
+    final span = (maxV - minV) == 0 ? 1.0 : (maxV - minV);
+
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final y = size.height - ((values[i] - minV) / span) * size.height;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
+      oldDelegate.values != values || oldDelegate.color != color;
+}
